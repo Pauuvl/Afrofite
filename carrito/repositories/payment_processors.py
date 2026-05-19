@@ -1,16 +1,11 @@
 # Autor: Viviana Arango Tabares
+# Refactor/DIP: David Ballesteros
 
 import os
-from abc import ABC, abstractmethod
 from django.conf import settings
 from reportlab.lib.pagesizes import letter
 from reportlab.pdfgen import canvas
-
-
-class ProcesadorPago(ABC):
-    @abstractmethod
-    def procesar(self, order, datos_pago=None):
-        pass
+from .payment_repository import ProcesadorPago
 
 
 class PagoTarjeta(ProcesadorPago):

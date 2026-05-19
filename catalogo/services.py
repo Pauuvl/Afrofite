@@ -1,8 +1,7 @@
 #Autor: Helen Sanabria
-from .models import Producto
+#Refactor/DIP: David Ballesteros
 
 def obtener_tipo_piel_usuario(request):
-    """Obtiene el tipo de piel del usuario autenticado"""
     if request.user.is_authenticated:
         try:
             tipo = request.user.perfil.tipo_piel
@@ -11,28 +10,26 @@ def obtener_tipo_piel_usuario(request):
             return None
     return None
 
-def obtener_skincare():
-    """Obtiene todos los productos de skincare"""
-    return Producto.objects.filter(categoria='skincare')
 
-def obtener_maquillaje():
-    """Obtiene todos los productos de maquillaje"""
-    return Producto.objects.filter(categoria='maquillaje')
+class CatalogoService:
 
-def obtener_recomendados(tipo_piel, limite=4):
-    """Obtiene productos recomendados según tipo de piel"""
-    if tipo_piel:
-        return Producto.objects.filter(
-            tipo_piel__in=[tipo_piel, 'todos']
-        )[:limite]
-    return []
+    def __init__(self, product_repository):
+        self.product_repository = product_repository
 
-def obtener_recomendados_catalogo(tipo_piel):
-    """Obtiene recomendados para el catálogo (sin límite)"""
-    if tipo_piel:
-        return list(Producto.objects.filter(tipo_piel__in=[tipo_piel, 'todos']))
-    return []
+    def obtener_skincare(self):
+        return self.product_repository.get_by_categoria('skincare')
 
-def obtener_productos_disponibles():
-    """Todos los productos disponibles para API (stock > 0)"""
-    return Producto.objects.filter(stock__gt=0)
+    def obtener_maquillaje(self):
+        return self.product_repository.get_by_categoria('maquillaje')
+
+    def obtener_recomendados(self, tipo_piel, limite=4):
+        return self.product_repository.get_recomendados(tipo_piel, limite)
+
+    def obtener_recomendados_catalogo(self, tipo_piel):
+        return self.product_repository.get_recomendados(tipo_piel)
+
+    def obtener_productos_disponibles(self):
+        return self.product_repository.get_disponibles()
+
+    def obtener_productos_todos(self):
+        return self.product_repository.get_todos()

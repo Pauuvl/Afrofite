@@ -5,8 +5,8 @@ from django.test import TestCase
 
 from catalogo.models import Producto
 from catalogo.services import obtener_recomendados, obtener_recomendados_catalogo
-from carrito.models import Cart, CartItem, Order, Payment
-from carrito.services import agregar_producto_al_carrito, procesar_checkout
+from carrito.models import Cart, Order, Payment
+from services import agregar_producto_al_carrito, procesar_checkout
 
 
 class ProductoTestCase(TestCase):

@@ -1,125 +1,91 @@
 # Autor: Viviana Arango Tabares
+# Refactor/DIP: David Ballesteros Jaimes
 
 from django.db import transaction
-from django.shortcuts import get_object_or_404
-from catalogo.models import Producto
-from .models import Cart, CartItem, Order, OrderItem, Payment
-from .payment_processors import obtener_procesador_pago
+from .repositories.payment_processors import obtener_procesador_pago
 
 
-def obtener_carrito_activo(user):
-    cart, created = Cart.objects.get_or_create(user=user, is_active=True)
-    return cart
+class CartService:
 
+    def __init__(self, repo):
+        self.repo = repo
 
-def calcular_total(cart):
-    items = CartItem.objects.filter(cart=cart)
-    return sum(item.product.precio * item.quantity for item in items)
+    def obtener_carrito_activo(self, user):
+        cart, _ = self.repo.get_or_create_cart(user)
+        return cart
 
+    def calcular_total(self, cart):
+        items = self.repo.get_cart_items(cart)
+        return sum(item.product.precio * item.quantity for item in items)
 
-def agregar_producto_al_carrito(user, product_id, quantity=1):
-    product = get_object_or_404(Producto, id=product_id)
+    def agregar_producto(self, user, product_id, quantity=1):
+        product = self.repo.get_product(product_id)
 
-    if product.agotado:
-        return False, f'El producto "{product.nombre}" está agotado.'
+        if not product:
+            return False, "Producto no encontrado"
 
-    cart = obtener_carrito_activo(user)
+        if getattr(product, 'agotado', False):
+            return False, f'El producto "{product.nombre}" está agotado.'
 
-    item = CartItem.objects.filter(cart=cart, product=product).first()
-    cantidad_actual = item.quantity if item else 0
+        cart = self.obtener_carrito_activo(user)
+        item = self.repo.get_cart_item(cart, product)
 
-    if cantidad_actual + quantity > product.stock:
-        return False, f'Solo hay {product.stock} unidades disponibles de "{product.nombre}".'
+        cantidad_actual = item.quantity if item else 0
 
-    if item:
-        item.quantity += quantity
-        item.save()
-    else:
-        CartItem.objects.create(
-            cart=cart,
-            product=product,
-            quantity=quantity
-        )
+        if cantidad_actual + quantity > product.stock:
+            return False, f'Solo hay {product.stock} unidades disponibles.'
 
-    return True, 'El producto se ha agregado al carrito.'
+        if item:
+            item.quantity += quantity
+            self.repo.save_item(item)
+        else:
+            self.repo.create_cart_item(cart, product, quantity)
 
+        return True, "Producto agregado"
 
-def actualizar_item_carrito(user, item_id, quantity):
-    item = get_object_or_404(
-        CartItem,
-        id=item_id,
-        cart__user=user,
-        cart__is_active=True
-    )
+    def actualizar_item(self, user, item_id, quantity):
+        items = self.repo.get_cart_items(self.obtener_carrito_activo(user))
+        item = next((i for i in items if i.id == item_id), None)
 
-    if quantity > 0:
-        item.quantity = quantity
-        item.save()
-    else:
-        item.delete()
+        if not item:
+            return None
 
-    return item
+        if quantity > 0:
+            item.quantity = quantity
+            self.repo.save_item(item)
+        else:
+            self.repo.delete_item(item)
 
+        return item
 
-def eliminar_item_carrito(user, item_id):
-    item = get_object_or_404(
-        CartItem,
-        id=item_id,
-        cart__user=user,
-        cart__is_active=True
-    )
-    item.delete()
+    def eliminar_item(self, user, item_id):
+        items = self.repo.get_cart_items(self.obtener_carrito_activo(user))
+        item = next((i for i in items if i.id == item_id), None)
+        if item:
+            self.repo.delete_item(item)
 
+    @transaction.atomic
+    def procesar_checkout(self, user, metodo_pago):
+        cart = self.obtener_carrito_activo(user)
+        items = self.repo.get_cart_items(cart)
 
-@transaction.atomic
-def procesar_checkout(user, cart, metodo_pago):
-    items = CartItem.objects.select_related('product').filter(cart=cart)
+        if not items:
+            raise ValueError("Carrito vacío")
 
-    if not items.exists():
-        raise ValueError('El carrito está vacío.')
+        total = self.calcular_total(cart)
 
-    total = calcular_total(cart)
+        order = self.repo.create_order(user, total)
 
-    order = Order.objects.create(
-        user=user,
-        total=total,
-        status='paid'
-    )
+        for item in items:
+            self.repo.create_order_item(order, item.product, item.quantity)
+            self.repo.update_stock(item.product, item.quantity)
 
-    for item in items:
-        product = item.product
+        procesador = obtener_procesador_pago(metodo_pago)
+        resultado = procesador.procesar(order)
 
-        OrderItem.objects.create(
-            order=order,
-            product=product,
-            product_name=product.nombre,
-            unit_price=product.precio,
-            quantity=item.quantity
-        )
+        self.repo.create_payment(order, metodo_pago, resultado)
 
-        product.stock = max(0, product.stock - item.quantity)
-        product.save(update_fields=['stock'])
+        cart.is_active = False
+        self.repo.save_item(cart)
 
-    procesador = obtener_procesador_pago(metodo_pago)
-    resultado_pago = procesador.procesar(order)
-
-    payment = Payment.objects.create(
-        order=order,
-        method=metodo_pago,
-        status=resultado_pago['status'],
-        transaction_id=resultado_pago['transaction_id'],
-        payment_file=resultado_pago.get('payment_file')
-    )
-
-    cart.is_active = False
-    cart.save(update_fields=['is_active'])
-
-    return order
-
-# Alias para tests
-def agregar_al_carrito(user, producto_id, cantidad=1):
-    return agregar_producto_al_carrito(
-        user=user,
-        product_id=producto_id,
-        quantity=cantidad
-    )
+        return order

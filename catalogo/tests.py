@@ -59,7 +59,7 @@ class CarritoServicioTest(TestCase):
 
     def test_agregar_producto_al_carrito(self):
         """Agregar un producto debe crear un CartItem y devolver éxito."""
-        from carrito.services import agregar_al_carrito
+        from services import agregar_al_carrito
         from carrito.models import CartItem
 
         exito, mensaje = agregar_al_carrito(self.usuario, self.producto.id, 1)
@@ -71,7 +71,7 @@ class CarritoServicioTest(TestCase):
 
     def test_agregar_producto_agotado_falla(self):
         """Agregar un producto sin stock debe devolver fracaso."""
-        from carrito.services import agregar_al_carrito
+        from services import agregar_al_carrito
 
         self.producto.stock = 0
         self.producto.save()

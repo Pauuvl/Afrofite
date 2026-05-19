@@ -1,12 +1,24 @@
-from django.shortcuts import render, redirect, get_object_or_404
-from django.contrib.admin.views.decorators import staff_member_required
-from django.contrib import messages
-from django.db.models import Sum, Count
-from catalogo.models import Producto
-from carrito.models import Order, OrderItem
-from contacto.models import MensajeContacto
-from .forms import ProductoForm
+# Autor: ???
+# Refactor/DIP: David Ballesteros
 
+from django.shortcuts import render, get_object_or_404, redirect
+from django.contrib import messages
+
+from catalogo.models import Producto
+from contacto.models import MensajeContacto
+from carrito.models import Order
+from .forms import ProductoForm
+from .repositories.impl_admin_repository import DjangoAdminRepository
+from .services import AdminService
+from catalogo.services import CatalogoService
+
+
+def get_service():
+    return AdminService(DjangoAdminRepository())
+
+def get_catalogo_service():
+    from catalogo.repositories.django_product_repository  import DjangoProductRepository
+    return CatalogoService(DjangoProductRepository())
 
 def admin_required(view_func):
     """Decorator: requiere is_staff."""
@@ -20,38 +32,25 @@ def admin_required(view_func):
     return _wrapped
 
 
-# ── DASHBOARD ─────────────────────────────────────────────────
 @admin_required
 def dashboard(request):
-    total_pedidos = Order.objects.count()
-    ingresos = Order.objects.filter(status='paid').aggregate(total=Sum('total'))['total'] or 0
-    total_productos = Producto.objects.count()
-    agotados = Producto.objects.filter(stock=0).count()
-    mensajes_nuevos = MensajeContacto.objects.filter(leido=False).count()
-    pedidos_recientes = Order.objects.select_related('user').order_by('-created_at')[:5]
+    service = get_service()
+    data = service.dashboard_data()
 
-    return render(request, 'panel_admin/dashboard.html', {
-        'total_pedidos': total_pedidos,
-        'ingresos': ingresos,
-        'total_productos': total_productos,
-        'agotados': agotados,
-        'mensajes_nuevos': mensajes_nuevos,
-        'pedidos_recientes': pedidos_recientes,
-    })
+    return render(request, 'panel_admin/dashboard.html', data)
 
 
-# ── PEDIDOS ───────────────────────────────────────────────────
 @admin_required
 def pedidos(request):
+    service = get_service()
+
     estado = request.GET.get('estado', '')
-    qs = Order.objects.select_related('user').prefetch_related('orderitem_set__product').order_by('-created_at')
-    if estado:
-        qs = qs.filter(status=estado)
+    qs = service.listar_pedidos(estado)
+
     return render(request, 'panel_admin/pedidos.html', {
         'pedidos': qs,
         'estado_filtro': estado,
     })
-
 
 @admin_required
 def pedido_detalle(request, pk):
@@ -69,11 +68,23 @@ def pedido_detalle(request, pk):
         'items': items,
     })
 
+@admin_required
+def mensajes(request):
+    service = get_service()
+
+    solo_nuevos = request.GET.get('nuevos', '')
+    qs = service.listar_mensajes(bool(solo_nuevos))
+
+    return render(request, 'panel_admin/mensajes.html', {
+        'mensajes': qs,
+        'solo_nuevos': bool(solo_nuevos),
+    })
+
 
 # ── CATÁLOGO ──────────────────────────────────────────────────
 @admin_required
 def catalogo_lista(request):
-    productos = Producto.objects.all().order_by('categoria', 'nombre')
+    productos = get_catalogo_service().obtener_productos_todos().order_by('categoria', 'nombre')
     return render(request, 'panel_admin/catalogo.html', {'productos': productos})
 
 
@@ -117,19 +128,6 @@ def producto_eliminar(request, pk):
         messages.success(request, f'"{nombre}" eliminado.')
         return redirect('panel_admin:catalogo')
     return render(request, 'panel_admin/producto_confirmar_eliminar.html', {'producto': producto})
-
-
-# ── MENSAJES DE CONTACTO ──────────────────────────────────────
-@admin_required
-def mensajes(request):
-    solo_nuevos = request.GET.get('nuevos', '')
-    qs = MensajeContacto.objects.all()
-    if solo_nuevos:
-        qs = qs.filter(leido=False)
-    return render(request, 'panel_admin/mensajes.html', {
-        'mensajes': qs,
-        'solo_nuevos': bool(solo_nuevos),
-    })
 
 
 @admin_required
