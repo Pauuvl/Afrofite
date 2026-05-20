@@ -1,3 +1,266 @@
+# Arquitectura — Afrodite Beauty E-commerce
+
+## Visión general
+
+Afrodite es una aplicación web de e-commerce de cosméticos (skincare y maquillaje) construida con **Django 6** siguiendo una arquitectura en **3 capas** con inversión de dependencias (DIP). La separación entre vistas, servicios y repositorios permite cambiar la implementación de persistencia sin afectar la lógica de negocio, y facilita la escritura de pruebas unitarias aisladas.
+
+---
+
+## Stack tecnológico
+
+| Componente | Tecnología |
+|---|---|
+| Backend framework | Django 6.0.3 |
+| Lenguaje | Python 3.12 |
+| Base de datos (producción) | PostgreSQL 16 |
+| Base de datos (tests) | SQLite en memoria |
+| Servidor WSGI | Gunicorn (3 workers) |
+| Archivos estáticos | WhiteNoise |
+| Imágenes de productos | Pillow + Django `ImageField` |
+| Generación de PDFs | ReportLab |
+| Contenerización | Docker + Docker Compose |
+| Internacionalización | Django i18n (ES / EN) |
+
+---
+
+## Estructura de apps
+
+```
+Afrodite/
+├── Afrodite/          # Proyecto Django: settings, urls raíz, wsgi
+├── catalogo/          # Productos, catálogo, sistema de recomendaciones
+├── carrito/           # Carrito, órdenes, pagos
+├── usuarios/          # Autenticación, perfil, direcciones
+├── contacto/          # Formulario de contacto / mensajes
+├── panel_admin/       # Panel interno (is_staff) para gestión
+├── templates/         # Templates globales (index, base, catalogo)
+├── static/            # CSS, JS, imágenes estáticas
+├── media/             # Uploads: imágenes de productos, cheques PDF
+├── locale/            # Traducciones ES/EN
+└── docker/            # entrypoint.sh
+```
+
+---
+
+## Capas de la arquitectura
+
+### Capa 1 — Vistas
+
+Las vistas son funciones Django puras. Su única responsabilidad es recibir el `request`, delegar al servicio correspondiente y retornar un `render` o `redirect`. No contienen lógica de negocio ni acceden directamente al ORM.
+
+| App | Vistas principales |
+|---|---|
+| `catalogo` | `index`, `catalogo`, `api_productos` |
+| `carrito` | `cart_detail`, `agregar_producto`, `checkout`, `pago_exitoso` |
+| `usuarios` | `vista_registro`, `vista_login`, `vista_perfil`, `agregar/editar/eliminar_direccion` |
+| `panel_admin` | `dashboard`, `pedidos`, `catalogo_lista`, `mensajes` |
+
+### Capa 2 — Servicios
+
+Contienen toda la lógica de negocio. Reciben dependencias por constructor (DIP), lo que permite inyectar repositorios mock en los tests.
+
+**`CatalogoService`**
+- `obtener_skincare()` — productos filtrados por categoría
+- `obtener_maquillaje()` — ídem
+- `obtener_recomendados(tipo_piel, limite)` — filtra por `tipo_piel` del perfil del usuario
+- `obtener_productos_disponibles()` — solo productos con `stock > 0`
+
+**`CartService`**
+- `agregar_producto(user, product_id, quantity)` — valida stock antes de agregar
+- `calcular_total(cart)` — suma `precio × quantity` de todos los ítems
+- `procesar_checkout(user, metodo_pago)` — operación atómica: crea `Order`, crea `OrderItem`s, descuenta stock, procesa pago, desactiva carrito
+
+**`AdminService`**
+- `dashboard_data()` — métricas agregadas para el panel
+- `listar_pedidos(estado)` — filtro opcional por estado
+- `listar_mensajes(solo_nuevos)` — mensajes de contacto con filtro de leídos
+
+**`obtener_tipo_piel_usuario(request)`** — helper que extrae `PerfilUsuario.tipo_piel` del usuario autenticado; retorna `None` si es anónimo.
+
+### Capa 3 — Repositorios y Modelos
+
+Los repositorios encapsulan todas las consultas al ORM. Los servicios dependen de interfaces abstractas (`ProductRepository`, `ProcesadorPago`), no de las implementaciones concretas.
+
+**`DjangoProductRepository`** implementa `ProductRepository`:
+- `get_by_categoria(categoria)`
+- `get_recomendados(tipo_piel, limite)` — filtra `tipo_piel__in=[tipo_piel, 'todos']`
+- `get_disponibles()` — `stock__gt=0`
+
+**`CartRepository`** gestiona todo el ciclo de compra:
+- `get_or_create_cart(user)`, `get_cart_items(cart)`, `create_cart_item(...)`, `delete_item(...)`
+- `create_order(user, total)`, `create_order_item(...)`, `update_stock(...)`
+- `create_payment(order, metodo, resultado)`
+
+**`DjangoAdminRepository`** implementa `AdminRepository`.
+
+---
+
+## Modelos de datos
+
+### `catalogo` — `Producto`
+```
+nombre          CharField(200)
+descripcion     TextField
+precio          DecimalField(10,2)
+categoria       CharField  choices: skincare | maquillaje
+imagen          ImageField
+tipo_piel       CharField  choices: todos | normal | seca | grasa | mixta | sensible
+stock           PositiveIntegerField
+agotado         @property → stock == 0
+```
+
+### `carrito` — Ciclo de compra
+```
+Cart            user(FK) · is_active · created_at · updated_at
+CartItem        cart(FK) · product(FK→Producto) · quantity
+Order           user(FK) · total · status(pending|paid|cancelled) · created_at
+OrderItem       order(FK) · product(FK) · product_name(snapshot) · unit_price(snapshot) · quantity
+Payment         order(FK) · method(card|transfer|check) · status · transaction_id · payment_file
+```
+
+> `OrderItem` guarda `product_name` y `unit_price` como snapshot al momento de la compra, de modo que si el producto se modifica o elimina el historial de órdenes permanece íntegro.
+
+### `usuarios` — Perfil extendido
+```
+PerfilUsuario       usuario(OneToOne→User) · tipo_piel · telefono · documento_identidad
+DireccionUsuario    perfil(FK) · direccion · ciudad · departamento · pais · es_predeterminada
+```
+
+### `contacto` — `MensajeContacto`
+```
+nombre · email · asunto(choices) · mensaje · leido · creado_en
+```
+
+---
+
+## Sistema de recomendaciones por tipo de piel
+
+El flujo completo desde la solicitud HTTP hasta la respuesta:
+
+```
+HTTP Request
+    ↓
+catalogo/views.py → obtener_tipo_piel_usuario(request)
+                         ↓
+                    PerfilUsuario.tipo_piel  (None si anónimo)
+                         ↓
+    CatalogoService.obtener_recomendados(tipo_piel, limite=4)
+                         ↓
+    DjangoProductRepository.get_recomendados(tipo_piel)
+                         ↓
+    Producto.objects.filter(tipo_piel__in=[tipo_piel, 'todos'])
+                         ↓
+    render(request, template, {'recomendados': queryset})
+```
+
+Si el usuario no está autenticado o no tiene tipo de piel definido, `obtener_recomendados` recibe `None` y retorna lista vacía (la vista no muestra la sección de recomendaciones).
+
+---
+
+## Flujo de compra completo
+
+```
+1. Catálogo      → usuario agrega producto → POST /carrito/agregar/
+                   CartService.agregar_producto() valida stock
+2. Carrito       → usuario revisa ítems   → GET  /carrito/
+3. Checkout      → usuario elige método   → GET  /carrito/checkout/
+4. Procesar      → POST /carrito/checkout/
+                   CartService.procesar_checkout() [atomic]:
+                     a. Crear Order (status=paid)
+                     b. Crear OrderItem por cada CartItem (con snapshot de precio)
+                     c. Descontar stock de cada Producto
+                     d. Llamar procesador de pago según método:
+                          card     → PagoTarjeta     → status: completed
+                          transfer → PagoTransferencia → status: pending
+                          check    → PagoChequePDF   → genera PDF con ReportLab
+                     e. Crear Payment con resultado del procesador
+                     f. cart.is_active = False
+5. Confirmación  → redirect /carrito/pago_exitoso/<order_id>/
+```
+
+### Procesadores de pago (patrón Strategy)
+
+```python
+# Interfaz
+class ProcesadorPago(ABC):
+    def procesar(self, order) -> dict: ...
+
+# Implementaciones
+PagoTarjeta       → transaction_id: 'TARJETA-{id}',     status: completed
+PagoTransferencia → transaction_id: 'TRANSFERENCIA-{id}', status: pending
+PagoChequePDF     → genera PDF en media/cheques/, status: pending
+```
+
+---
+
+## Panel de administración interno
+
+Accesible en `/mi-panel/`, protegido por el decorador `@admin_required` (requiere `user.is_staff`). Funcionalidades:
+
+- **Dashboard** — métricas globales (total pedidos, ingresos, mensajes sin leer)
+- **Pedidos** — listado filtrable por estado, cambio de estado desde detalle
+- **Catálogo** — CRUD completo de productos con carga de imagen
+- **Mensajes** — bandeja de contacto con marcado de leído automático al abrir
+
+El conteo de mensajes sin leer se inyecta globalmente en todos los templates del panel mediante el context processor `panel_admin.context_processors.mensajes_sin_leer`.
+
+---
+
+## Internacionalización
+
+La app soporta **español (ES)** e **inglés (EN)** mediante el sistema i18n de Django:
+
+- `USE_I18N = True`, `LANGUAGE_CODE = 'es'`
+- Cookie de idioma con duración de 1 año (`LANGUAGE_COOKIE_AGE`)
+- Ruta `/i18n/` para cambio de idioma desde el frontend
+- Traducciones en `locale/` (archivos `.po` / `.mo`)
+
+---
+
+## Infraestructura Docker
+
+```yaml
+# Servicios
+afrodite_db   → PostgreSQL 16 (puerto 5432, volumen pgdata)
+afrodite_web  → Django + Gunicorn (puerto 80 → 8000)
+adminer       → Interfaz web para la DB (puerto 8080)
+```
+
+El `entrypoint.sh` espera a que PostgreSQL esté disponible (via `nc`) antes de ejecutar `migrate` y levantar Gunicorn.
+
+Para tests, `settings.py` detecta `"test"` en `sys.argv` y usa SQLite en memoria, sin necesidad de PostgreSQL.
+
+---
+
+## Testing
+
+```bash
+python manage.py test          # todos los tests
+python manage.py test catalogo # solo app catalogo
+python manage.py test carrito  # solo app carrito
+```
+
+Los tests cubren:
+- Modelo `Producto`: creación, propiedad `agotado`, `__str__`
+- Filtrado por tipo de piel a nivel ORM y a nivel servicio
+- `CartService`: agregar producto, agregar producto agotado (falla esperada)
+- `procesar_checkout`: crea `Order` + `Payment`, desactiva carrito, descuenta stock
+
+---
+
+## Autores por módulo
+
+| Módulo | Autores |
+|---|---|
+| `catalogo` models/views | Paulina Velásquez Londoño, Helen Sanabria |
+| `carrito` models/views | Viviana Arango Tabares, Helen Sanabria |
+| `usuarios` | Helen Sanabria |
+| `contacto` | Paulina Velásquez Londoño, Helen Sanabria |
+| Refactor DIP / repositorios | David Ballesteros Jaimes |
+| Tests carrito | Viviana Arango Tabares |
+| Tests catalogo | Helen Sanabria |
+
+
 # Onboarding — Afrodite Beauty E-commerce
 
 Bienvenida al proyecto **Afrodite**, una tienda de cosméticos (skincare y maquillaje) desarrollada con Django 6 y PostgreSQL. Esta guía te lleva desde cero hasta tener el proyecto corriendo localmente en menos de 10 minutos.
