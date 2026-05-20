@@ -26,7 +26,7 @@ services:
       dockerfile: Dockerfile
     container_name: afrodite_web
     ports:
-      - "8000:8000"
+      - "80:8000"
       #env_file:
       #- .env        # coloca aquí variables como DEBUG, DB, etc.
     environment:
