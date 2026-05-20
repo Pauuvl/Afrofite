@@ -32,4 +32,4 @@ class CatalogoService:
         return self.product_repository.get_disponibles()
 
     def obtener_productos_todos(self):
-        return self.product_repository.get_todos()
+        return self.product_repository.get_all()
