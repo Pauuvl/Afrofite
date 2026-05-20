@@ -1,0 +1,88 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% if producto %}{{ producto.nombre }}{% else %}Producto{% endif %} – Afrodite</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="{% static 'css/style.css' %}">
+    <style>
+        body { background: #fdf6f8; font-family: 'Poppins', sans-serif; }
+        .detalle-wrapper {
+            max-width: 900px; margin: 3rem auto; background: #fff;
+            border-radius: 16px; box-shadow: 0 4px 24px rgba(0,0,0,.08); overflow: hidden;
+        }
+        .detalle-img {
+            width: 100%; max-height: 380px; object-fit: contain;
+            background: #fdf6f8; padding: 2rem;
+        }
+        .detalle-body { padding: 2rem; }
+        .precio-grande { font-size: 2rem; font-weight: 800; color: #c9626e; }
+        .categoria-badge {
+            background: #fde8ef; color: #c9626e; padding: 4px 12px;
+            border-radius: 20px; font-size: .8rem; text-transform: uppercase; letter-spacing: .5px;
+        }
+        .rating-stars { color: #f7b731; font-size: 1.1rem; }
+        .badge-api {
+            background: #2b2b2b; color: #fff; font-size: .7rem;
+            padding: 3px 8px; border-radius: 20px;
+        }
+    </style>
+</head>
+<body>
+<div class="container py-4">
+    <a href="/productos-aliados/" class="btn btn-sm btn-outline-dark mb-3">← Volver a Productos Aliados</a>
+
+    {% if error %}
+    <div class="alert alert-danger">⚠ {{ error }}</div>
+    {% elif producto %}
+    <div class="detalle-wrapper">
+        <div class="row g-0">
+            <div class="col-md-5">
+                {% if producto.imagen %}
+                <img src="{{ producto.imagen }}" alt="{{ producto.nombre }}" class="detalle-img w-100">
+                {% else %}
+                <div class="detalle-img d-flex align-items-center justify-content-center text-muted" style="height:300px;font-size:3rem;">🖼</div>
+                {% endif %}
+            </div>
+            <div class="col-md-7 detalle-body">
+                <span class="badge-api mb-2 d-inline-block">Producto Aliado</span>
+                <h1 style="font-size:1.4rem;font-weight:700;color:#2b2b2b;" class="mt-2">
+                    {{ producto.nombre }}
+                </h1>
+                <span class="categoria-badge">{{ producto.categoria }}</span>
+
+                {% if producto.rating %}
+                <div class="rating-stars mt-2">★ {{ producto.rating }} / 5</div>
+                {% endif %}
+
+                <div class="precio-grande mt-3">
+                    {% if producto.precio %}${{ producto.precio }}{% else %}Consultar{% endif %}
+                </div>
+
+                {% if producto.stock is not None %}
+                <p class="text-muted mt-1" style="font-size:.85rem;">
+                    Disponibilidad: <strong>{{ producto.stock }} unidades</strong>
+                </p>
+                {% endif %}
+
+                {% if producto.descripcion %}
+                <hr>
+                <p style="font-size:.9rem;color:#444;line-height:1.6;">{{ producto.descripcion }}</p>
+                {% endif %}
+
+                <div class="mt-4">
+                    <a href="/catalogo/" class="btn btn-dark me-2">Ver catálogo Afrodite</a>
+                    <a href="/productos-aliados/" class="btn btn-outline-dark">← Más aliados</a>
+                </div>
+            </div>
+        </div>
+    </div>
+    {% else %}
+    <div class="alert alert-warning">Producto no encontrado.</div>
+    {% endif %}
+</div>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>

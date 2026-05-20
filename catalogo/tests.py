@@ -4,7 +4,15 @@ Pruebas unitarias del módulo catalogo.
 Ejecutar con: python manage.py test catalogo
 """
 from django.test import TestCase
+from django.contrib.auth.models import User
 from .models import Producto
+from carrito.services import CartService
+from carrito.repositories.cart_repository import CartRepository
+from carrito.models import CartItem
+
+
+def get_cart_service():
+    return CartService(CartRepository())
 
 
 class ProductoModelTest(TestCase):
@@ -45,7 +53,6 @@ class CarritoServicioTest(TestCase):
     """Pruebas unitarias sobre el servicio de carrito."""
 
     def setUp(self):
-        from django.contrib.auth.models import User
         self.usuario = User.objects.create_user(
             username='testuser', password='testpass123'
         )
@@ -59,10 +66,8 @@ class CarritoServicioTest(TestCase):
 
     def test_agregar_producto_al_carrito(self):
         """Agregar un producto debe crear un CartItem y devolver éxito."""
-        from services import agregar_al_carrito
-        from carrito.models import CartItem
-
-        exito, mensaje = agregar_al_carrito(self.usuario, self.producto.id, 1)
+        service = get_cart_service()
+        exito, mensaje = service.agregar_producto(self.usuario, self.producto.id, 1)
 
         self.assertTrue(exito)
         self.assertEqual(CartItem.objects.filter(
@@ -71,12 +76,11 @@ class CarritoServicioTest(TestCase):
 
     def test_agregar_producto_agotado_falla(self):
         """Agregar un producto sin stock debe devolver fracaso."""
-        from services import agregar_al_carrito
-
         self.producto.stock = 0
         self.producto.save()
 
-        exito, mensaje = agregar_al_carrito(self.usuario, self.producto.id, 1)
+        service = get_cart_service()
+        exito, mensaje = service.agregar_producto(self.usuario, self.producto.id, 1)
 
         self.assertFalse(exito)
         self.assertIn('agotado', mensaje.lower())

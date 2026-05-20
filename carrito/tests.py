@@ -4,9 +4,19 @@ from django.contrib.auth.models import User
 from django.test import TestCase
 
 from catalogo.models import Producto
-from catalogo.services import obtener_recomendados, obtener_recomendados_catalogo
+from catalogo.services import CatalogoService
+from catalogo.repositories.django_product_repository import DjangoProductRepository
 from carrito.models import Cart, Order, Payment
-from services import agregar_producto_al_carrito, procesar_checkout
+from carrito.services import CartService
+from carrito.repositories.cart_repository import CartRepository
+
+
+def get_catalogo_service():
+    return CatalogoService(DjangoProductRepository())
+
+
+def get_cart_service():
+    return CartService(CartRepository())
 
 
 class ProductoTestCase(TestCase):
@@ -51,7 +61,6 @@ class ProductoTestCase(TestCase):
 
     def test_producto_en_stock(self):
         producto = Producto.objects.get(nombre='Crema para piel grasa')
-
         self.assertGreater(producto.stock, 0)
 
 
@@ -83,15 +92,15 @@ class RecomendacionesServiceTestCase(TestCase):
         )
 
     def test_servicio_recomendaciones_retorna_tipo_piel_correcto(self):
-        productos = obtener_recomendados('grasa')
+        service = get_catalogo_service()
+        productos = service.obtener_recomendados('grasa')
         nombres = [producto.nombre for producto in productos]
-
         self.assertIn('Gel piel grasa', nombres)
 
     def test_servicio_recomendaciones_incluye_productos_para_todos(self):
-        productos = obtener_recomendados_catalogo('grasa')
+        service = get_catalogo_service()
+        productos = service.obtener_recomendados_catalogo('grasa')
         nombres = [producto.nombre for producto in productos]
-
         self.assertIn('Serum para todos', nombres)
         self.assertNotIn('Hidratante piel seca', nombres)
 
@@ -113,58 +122,30 @@ class CheckoutServiceTestCase(TestCase):
         )
 
     def test_checkout_crea_order_y_payment(self):
-        agregar_producto_al_carrito(
-            user=self.usuario,
-            product_id=self.producto.id,
-            quantity=2
-        )
+        service = get_cart_service()
+        service.agregar_producto(self.usuario, self.producto.id, 2)
 
-        cart = Cart.objects.get(user=self.usuario, is_active=True)
-
-        order = procesar_checkout(
-            user=self.usuario,
-            cart=cart,
-            metodo_pago='card'
-        )
+        order = service.procesar_checkout(self.usuario, 'card')
 
         self.assertIsNotNone(order.id)
         self.assertEqual(Order.objects.count(), 1)
         self.assertEqual(Payment.objects.count(), 1)
 
     def test_checkout_desactiva_carrito(self):
-        agregar_producto_al_carrito(
-            user=self.usuario,
-            product_id=self.producto.id,
-            quantity=1
-        )
+        service = get_cart_service()
+        service.agregar_producto(self.usuario, self.producto.id, 1)
 
         cart = Cart.objects.get(user=self.usuario, is_active=True)
-
-        procesar_checkout(
-            user=self.usuario,
-            cart=cart,
-            metodo_pago='transfer'
-        )
+        service.procesar_checkout(self.usuario, 'transfer')
 
         cart.refresh_from_db()
-
         self.assertFalse(cart.is_active)
 
     def test_checkout_descuenta_stock(self):
-        agregar_producto_al_carrito(
-            user=self.usuario,
-            product_id=self.producto.id,
-            quantity=3
-        )
+        service = get_cart_service()
+        service.agregar_producto(self.usuario, self.producto.id, 3)
 
-        cart = Cart.objects.get(user=self.usuario, is_active=True)
-
-        procesar_checkout(
-            user=self.usuario,
-            cart=cart,
-            metodo_pago='card'
-        )
+        service.procesar_checkout(self.usuario, 'card')
 
         self.producto.refresh_from_db()
-
         self.assertEqual(self.producto.stock, 7)
