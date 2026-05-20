@@ -5,12 +5,11 @@ from django.urls import path, include
 from catalogo import views as catalogo_views
 from django.conf import settings
 from django.conf.urls.static import static
-from catalogo import urls as catalogo_urls
 
 urlpatterns = [
     path('admin/', admin.site.urls),
     path('', catalogo_views.index, name='index'),
-    catalogo_urls,
+    path('catalogo/',include('catalogo.urls')),
     path('i18n/', include('django.conf.urls.i18n')),
     path('carrito/', include('carrito.urls')),
     path('contacto/', include('contacto.urls')),
