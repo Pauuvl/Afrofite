@@ -51,8 +51,6 @@ body { font-family: 'Poppins', sans-serif; background: var(--fondo); }
 .product-card:hover .img-wrap img { transform: scale(1.07); }
 
 .badge-cat { position: absolute; top: 12px; left: 12px; background: white; color: var(--oscuro); font-size: 10px; font-weight: 600; letter-spacing: 1px; text-transform: uppercase; padding: 4px 10px; border-radius: 20px; box-shadow: 0 2px 8px rgba(0,0,0,.08); }
-.btn-wish { position: absolute; top: 12px; right: 12px; width: 34px; height: 34px; background: white; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 16px; color: #bbb; box-shadow: 0 2px 8px rgba(0,0,0,.08); cursor: pointer; transition: color .2s, transform .2s; border: none; text-decoration: none; }
-.btn-wish:hover { color: #e57373; transform: scale(1.15); }
 .product-card .info { padding: 14px 16px 16px; }
 .product-card .nombre { font-size: 14px; font-weight: 500; color: var(--oscuro); margin-bottom: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .product-card .precio { font-size: 13px; color: var(--gris); }
@@ -142,7 +140,7 @@ footer p { color: var(--gris); font-size: 13px; }
 
 <div class="d-flex gap-3">
 
-<a href="#"><i class="bi bi-heart nav-icon"></i></a> <a href="{% url 'carrito:cart_detail' %}"><i class="bi bi-cart nav-icon"></i></a>{% if user.is_authenticated %}
+<a href="{% url 'carrito:cart_detail' %}"><i class="bi bi-cart nav-icon"></i></a>{% if user.is_authenticated %}
   <a href="/perfil/"><i class="bi bi-person-fill nav-icon" style="color:#1a1a1a;"></i></a>
   {% if user.is_staff %}<a href="{% url 'panel_admin:dashboard' %}" title="Panel Admin" style="color:#c4607a;"><i class="bi bi-shield-lock nav-icon"></i></a>{% endif %}
 {% else %}
@@ -196,7 +194,6 @@ footer p { color: var(--gris); font-size: 13px; }
                     {% else %}
                         <span class="badge-cat">Skincare</span>
                     {% endif %}
-                    <a href="#" class="btn-wish"><i class="bi bi-heart"></i></a>
                 </div>
                 <div class="info">
                     <div class="nombre">{{ producto.nombre }}</div>
@@ -253,7 +250,6 @@ footer p { color: var(--gris); font-size: 13px; }
                     {% else %}
                         <span class="badge-cat">{% trans "Maquillaje" %}</span>
                     {% endif %}
-                    <a href="#" class="btn-wish"><i class="bi bi-heart"></i></a>
                 </div>
                 <div class="info">
                     <div class="nombre">{{ producto.nombre }}</div>

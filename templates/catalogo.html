@@ -82,9 +82,6 @@ body { font-family: 'Poppins', sans-serif; background: var(--fondo); margin: 0; 
     display: flex; align-items: center; gap: 4px;
 }
 
-.btn-wish { position: absolute; top: 12px; right: 12px; width: 34px; height: 34px; background: white; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 16px; color: #bbb; box-shadow: 0 2px 8px rgba(0,0,0,.08); cursor: pointer; transition: color .2s, transform .2s; border: none; text-decoration: none; }
-.btn-wish:hover { color: #e57373; transform: scale(1.15); }
-
 .product-card .info { padding: 14px 16px 16px; }
 .product-card .nombre { font-size: 14px; font-weight: 500; color: var(--oscuro); margin-bottom: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .product-card .precio { font-size: 13px; color: var(--gris); }
@@ -222,7 +219,6 @@ footer p { color: var(--gris); font-size: 13px; margin: 0; }
             <li class="nav-item"><a class="nav-link" href="{% url 'contacto' %}">{% trans "Contacto" %}</a></li>
         </ul>
         <div class="d-flex gap-3 align-items-center">
-            <a href="#"><i class="bi bi-heart nav-icon"></i></a>
             <a href="/carrito/"><i class="bi bi-cart nav-icon"></i></a>
             {% if user.is_authenticated %}
             <a href="/perfil/"><i class="bi bi-person-fill nav-icon" style="color:#1a1a1a;"></i></a>
@@ -279,7 +275,6 @@ footer p { color: var(--gris); font-size: 13px; margin: 0; }
                                 <span class="badge-recomendado">
                                     <i class="bi bi-stars"></i> {% trans "Para ti" %}
                                 </span>
-                                <a href="#" class="btn-wish"><i class="bi bi-heart"></i></a>
                             </div>
                             <div class="info">
                                 <div class="nombre">{{ producto.nombre }}</div>
@@ -350,7 +345,6 @@ footer p { color: var(--gris); font-size: 13px; margin: 0; }
                             <span class="badge-stock-low">Solo {{ producto.stock }} disponibles</span>
                         {% endif %}
                     {% endif %}
-                    <a href="#" class="btn-wish"><i class="bi bi-heart"></i></a>
                 </div>
                 <div class="info">
                     <div class="nombre">{{ producto.nombre }}</div>
@@ -397,7 +391,6 @@ footer p { color: var(--gris); font-size: 13px; margin: 0; }
                             <span class="badge-stock-low">Solo {{ producto.stock }} disponibles</span>
                         {% endif %}
                     {% endif %}
-                    <a href="#" class="btn-wish"><i class="bi bi-heart"></i></a>
                 </div>
                 <div class="info">
                     <div class="nombre">{{ producto.nombre }}</div>
